@@ -547,8 +547,115 @@ function UploadPage() {
 }
 function ChildManager(){const [children,setChildren]=useState([]),[name,setName]=useState(''),[age,setAge]=useState('5–7'),[msg,setMsg]=useState('');const load=()=>api.get('/children').then(r=>setChildren(r.data));useEffect(()=>{load()},[]);const add=async e=>{e.preventDefault();try{await api.post('/children',{displayName:name,ageGroup:age});setName('');setMsg('Child profile added.');load()}catch(err){setMsg(err.response?.data?.message||'Could not add profile.')}};return <div className="panel child-panel"><h3><Users size={18}/> Child profiles</h3><p className="muted">Use a nickname or first name only.</p><form className="inline-form" onSubmit={add}><input required maxLength="40" placeholder="Display name" value={name} onChange={e=>setName(e.target.value)}/><select value={age} onChange={e=>setAge(e.target.value)}>{['Under 5','5–7','8–10','11–13','14–17'].map(x=><option>{x}</option>)}</select><button className="button small"><Plus size={15}/> Add</button></form>{msg&&<p className="notice">{msg}</p>}<div className="child-list">{children.map(c=><span key={c._id}>✿ {c.displayName} <small>{c.ageGroup}</small></span>)}</div></div>}
 function Forum(){const {user}=useAuth(),[posts,setPosts]=useState([]),[form,setForm]=useState({title:'',body:'',topic:'Creative Ideas'}),[msg,setMsg]=useState('');const load=()=>api.get('/discussions').then(r=>setPosts(r.data)).catch(()=>{});useEffect(()=>{load()},[]);const submit=async e=>{e.preventDefault();if(!user)return setMsg('Please log in to start a discussion.');try{await api.post('/discussions',form);setForm({title:'',body:'',topic:'Creative Ideas'});setMsg('Your discussion has been posted.');load()}catch(err){setMsg(err.response?.data?.message||'Could not post.')}};return <><div className="page-heading"><span className="eyebrow">A KINDER CORNER OF THE INTERNET</span><h1>Parent circle <span>♡</span></h1><p>Ideas, little wins and helpful conversations — we're better together.</p></div><div className="forum-layout"><form className="panel post-form" onSubmit={submit}><h3>Start a conversation</h3><label>Topic<select value={form.topic} onChange={e=>setForm({...form,topic:e.target.value})}>{['Creative Ideas','Parenting','Activities','Questions'].map(x=><option>{x}</option>)}</select></label><label>Title<input required maxLength="120" value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="What would you like to talk about?"/></label><label>Your message<textarea required maxLength="2000" rows="5" value={form.body} onChange={e=>setForm({...form,body:e.target.value})} placeholder="Share your thoughts…"/></label>{msg&&<p className="notice">{msg}</p>}<button className="button full">Post discussion</button></form><div className="discussion-list">{posts.length===0&&<div className="empty"><MessageCircle/><h3>Start the first conversation</h3><p>Share an idea or ask the community.</p></div>}{posts.map(p=><article className="panel discussion" key={p._id}><span className="topic-tag">{p.topic}</span><h3>{p.title}</h3><p>{p.body}</p><div className="discussion-foot"><span>By {p.parent?.name||'Parent'} · {new Date(p.createdAt).toLocaleDateString()}</span><span><MessageCircle size={15}/> {p.comments?.length||0}</span></div><CommentBox id={p._id} type="discussions" onDone={load}/></article>)}</div></div></>}
-function CommentBox({id,type,onDone}){const {user}=useAuth(),[text,setText]=useState(''),[show,setShow]=useState(false),[msg,setMsg]=useState('');const submit=async e=>{e.preventDefault();if(!user)return setMsg('Log in to comment.');try{await api.post(`/${type}/${id}/comments`,{text});setText('');setMsg('Comment added.');onDone?.()}catch(err){setMsg(err.response?.data?.message||'Could not comment.')}};return <div className="comment-area"><button className="subtle-btn" onClick={()=>setShow(!show)}><MessageCircle size={15}/> {show?'Close':'Add a kind comment'}</button>{show&&<form className="comment-form" onSubmit={submit}><input value={text} onChange={e=>setText(e.target.value)} maxLength="500" placeholder="Write something encouraging…" required/><button className="button small">Send</button>{msg&&<small>{msg}</small>}</form>}</div>}
+function CommentBox({ id, type, onDone }) {
+  const { user } = useAuth();
 
+  const [text, setText] = useState('');
+  const [show, setShow] = useState(false);
+  const [comments, setComments] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const loadComments = async () => {
+    setLoading(true);
+
+    try {
+      const response = await api.get(`/${type}`);
+
+      const post = response.data.find(
+        item => item._id === id
+      );
+
+      setComments(post?.comments || []);
+
+    } catch (err) {
+      setMsg('Unable to load comments.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (show) {
+      loadComments();
+    }
+  }, [show]);
+
+  const submit = async e => {
+    e.preventDefault();
+
+    if (!user) {
+      return setMsg('Log in to comment.');
+    }
+
+    try {
+      await api.post(`/${type}/${id}/comments`, { text });
+
+      setText('');
+      setMsg('Comment added successfully.');
+
+      await loadComments();
+      onDone?.();
+
+    } catch (err) {
+      setMsg(
+        err.response?.data?.message || 'Could not comment.'
+      );
+    }
+  };
+
+  return (
+    <div className="comment-area">
+
+      <button
+        className="subtle-btn"
+        onClick={() => setShow(!show)}
+      >
+        <MessageCircle size={15} />
+        {show ? 'Hide comments' : 'View comments'}
+      </button>
+
+      {show && (
+        <div className="comment-list">
+
+          {loading && <p>Loading comments...</p>}
+
+          {!loading && comments.length === 0 && (
+            <p>No comments yet.</p>
+          )}
+
+          {!loading && comments.map((comment, index) => (
+            <div className="comment-item" key={comment._id || index}>
+              <strong>
+                {comment.user?.name || 'Parent'}
+              </strong>
+
+              <p>{comment.text}</p>
+            </div>
+          ))}
+
+          <form className="comment-form" onSubmit={submit}>
+            <input
+              value={text}
+              onChange={e => setText(e.target.value)}
+              maxLength="500"
+              placeholder="Write something encouraging..."
+              required
+            />
+
+            <button className="button small">
+              Send
+            </button>
+          </form>
+
+          {msg && <small>{msg}</small>}
+
+        </div>
+      )}
+
+    </div>
+  );
+}
 function ArtworkDetail() {
   const { id } = useParams();
   const { user } = useAuth();
